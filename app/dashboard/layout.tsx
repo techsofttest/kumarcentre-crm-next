@@ -41,9 +41,15 @@ export default function DashboardLayout({
             return;
         }
 
-        // If non-admin accesses /dashboard/overview, route them to their specialized dashboard
-        if (pathname === "/dashboard/overview" && normalized !== "admin") {
+        // If non-admin/non-receptionist accesses /dashboard/overview, route them to their specialized dashboard
+        if (pathname === "/dashboard/overview" && normalized !== "admin" && normalized !== "Receptionist") {
             router.replace(defaultPath);
+            return;
+        }
+
+        // Redirect legacy /dashboard/receptionist route to the shared Admin Dashboard for receptionists
+        if (pathname === "/dashboard/receptionist" && normalized === "Receptionist") {
+            router.replace("/dashboard/overview");
             return;
         }
 

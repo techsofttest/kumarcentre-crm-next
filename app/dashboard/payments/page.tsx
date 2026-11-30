@@ -279,7 +279,6 @@ export default function FinancialLedger() {
                                 <th className="px-5 py-3.5 font-bold">Description</th>
                                 <th className="px-5 py-3.5 font-bold">Payment Method</th>
                                 <th className="px-5 py-3.5 text-right font-bold">Amount (₹)</th>
-                                <th className="px-5 py-3.5 text-right font-bold">Allocated</th>
                                 <th className="px-5 py-3.5 font-bold">Created By</th>
                                 {isAdmin && <th className="px-5 py-3.5 text-right font-bold">Actions</th>}
                             </tr>
@@ -287,7 +286,7 @@ export default function FinancialLedger() {
                         <tbody className="divide-y divide-black/5 dark:divide-white/5">
                             {isLoading ? (
                                 <tr>
-                                    <td colSpan={isAdmin ? 10 : 9} className="py-12 text-center text-foreground/50">
+                                    <td colSpan={isAdmin ? 9 : 8} className="py-12 text-center text-foreground/50">
                                         <div className="flex items-center justify-center gap-2">
                                             <Loader2 className="h-5 w-5 animate-spin text-purple-600" />
                                             <span>Loading master financial ledger...</span>
@@ -296,7 +295,7 @@ export default function FinancialLedger() {
                                 </tr>
                             ) : filteredEntries.length === 0 ? (
                                 <tr>
-                                    <td colSpan={isAdmin ? 10 : 9} className="py-12 text-center text-foreground/50">
+                                    <td colSpan={isAdmin ? 9 : 8} className="py-12 text-center text-foreground/50">
                                         No financial ledger records found matching your query.
                                     </td>
                                 </tr>
@@ -363,10 +362,6 @@ export default function FinancialLedger() {
                                                 {e.transaction_type === "payment_received" || e.transaction_type === "advance_credit"
                                                     ? `+₹${e.amount?.toLocaleString()}`
                                                     : `-₹${e.amount?.toLocaleString()}`}
-                                            </td>
-
-                                            <td className="px-5 py-4 text-right font-mono text-foreground/60 whitespace-nowrap">
-                                                ₹{e.allocated_amount?.toLocaleString()}
                                             </td>
 
                                             <td className="px-5 py-4 text-foreground/70 whitespace-nowrap">

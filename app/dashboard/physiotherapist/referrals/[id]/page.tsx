@@ -659,14 +659,13 @@ export default function PhysioReferralDetailPage() {
                                             <th className="px-4 py-3 font-bold">Description</th>
                                             <th className="px-4 py-3 font-bold">Payment Method</th>
                                             <th className="px-4 py-3 text-right font-bold">Amount (₹)</th>
-                                            <th className="px-4 py-3 text-right font-bold">Allocated</th>
                                             <th className="px-4 py-3 font-bold">Recorded By</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-black/5 dark:divide-white/5">
                                         {ledger.length === 0 ? (
                                             <tr>
-                                                <td colSpan={8} className="py-8 text-center text-foreground/50">
+                                                <td colSpan={7} className="py-8 text-center text-foreground/50">
                                                     No financial ledger transactions recorded yet.
                                                 </td>
                                             </tr>
@@ -705,9 +704,6 @@ export default function PhysioReferralDetailPage() {
                                                         {entry.transaction_type === "payment_received" || entry.transaction_type === "advance_credit"
                                                             ? `+₹${entry.amount?.toLocaleString()}`
                                                             : `-₹${entry.amount?.toLocaleString()}`}
-                                                    </td>
-                                                    <td className="px-4 py-3 text-right font-mono text-foreground/60">
-                                                        ₹{entry.allocated_amount?.toLocaleString()}
                                                     </td>
                                                     <td className="px-4 py-3 text-foreground/70">
                                                         {entry.created_by}

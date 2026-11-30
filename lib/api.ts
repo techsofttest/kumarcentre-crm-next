@@ -98,6 +98,15 @@ export const api = {
             body: JSON.stringify(credentials),
         }),
     me: () => apiClient<{ user: any }>('/auth/me'),
+    changePassword: (payload: {
+        current_password: string;
+        password: string;
+        password_confirmation: string;
+    }) =>
+        apiClient<{ message: string }>('/auth/password', {
+            method: 'PUT',
+            body: JSON.stringify(payload),
+        }),
     logout: () => apiClient<{ message: string }>('/auth/logout', { method: 'POST' }),
 
     // Receptionist

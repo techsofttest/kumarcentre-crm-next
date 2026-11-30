@@ -26,7 +26,7 @@ export function getRoleDashboardPath(role: string | null | undefined): string {
         case "Physiotherapist":
             return "/dashboard/physiotherapist";
         case "Receptionist":
-            return "/dashboard/receptionist";
+            return "/dashboard/overview";
         case "admin":
             return "/dashboard/overview";
         default:
@@ -46,40 +46,5 @@ export function getRoleDisplayName(role: string | null | undefined): string {
         case "admin":
         default:
             return "Admin";
-    }
-}
-
-export function getRoleDefaultUser(role: string | null | undefined): { firstName: string; lastName: string; email: string; title: string } {
-    const norm = normalizeRole(role);
-    switch (norm) {
-        case "Doctor":
-            return {
-                firstName: "Dr.",
-                lastName: "SASIKUMAR",
-                email: "dr.sasikumar@kumarcentres.com",
-                title: "Senior Consultant Physician"
-            };
-        case "Physiotherapist":
-            return {
-                firstName: "Lead",
-                lastName: "PHYSIOTHERAPIST",
-                email: "physio@kumarcentres.com",
-                title: "Rehabilitation & Physical Therapy"
-            };
-        case "Receptionist":
-            return {
-                firstName: "Front Desk",
-                lastName: "RECEPTIOIST",
-                email: "reception@kumarcentres.com",
-                title: "Reception & Patient Services"
-            };
-        case "admin":
-        default:
-            return {
-                firstName: "Admin",
-                lastName: "",
-                email: "admin@kumarcentres.com",
-                title: "Administrator"
-            };
     }
 }

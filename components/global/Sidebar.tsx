@@ -19,17 +19,20 @@ import {
     UserCheck,
     Building2,
     Clock,
-    User
+    User,
+    KeyRound
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { normalizeRole, getRoleDefaultUser, getRoleDashboardPath, UserRole } from "@/lib/roles";
+import { AlertifyToast } from "@/components/ui/alertify-toast";
+import { ChangePasswordModal } from "@/components/global/ChangePasswordModal";
+import { normalizeRole, getRoleDisplayName, getRoleDashboardPath, UserRole } from "@/lib/roles";
+import { getCurrentUser } from "@/lib/api";
 
 // 1. Define Master Route Configuration
 const sidebarConfig = [
     // Admin & Staff Dashboards
-    { label: "Admin Overview", route: "/dashboard/overview", roles: ["admin", "super_admin", "administrator"], icon: LayoutDashboard },
+    { label: "Admin Overview", route: "/dashboard/overview", roles: ["admin", "Receptionist", "super_admin", "administrator", "reception"], icon: LayoutDashboard },
     { label: "Physio Dashboard", route: "/dashboard/physiotherapist", roles: ["Physiotherapist"], icon: Activity },
-    { label: "Reception Desk", route: "/dashboard/receptionist", roles: ["Receptionist", "reception"], icon: UserCheck },
 
     // Doctor Admin Navigation (6 Main Sections)
     { label: "Dashboard", route: "/dashboard/doctor", roles: ["Doctor", "clinician"], icon: LayoutDashboard },
@@ -62,13 +65,25 @@ interface SidebarProps {
     lastName?: string;
 }
 
-export default function Sidebar({ userRole }: SidebarProps) {
+export default function Sidebar({ userRole, firstName, lastName }: SidebarProps) {
     const pathname = usePathname();
     const [showProfileMenu, setShowProfileMenu] = useState(false);
+    const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
+    const [toastMessage, setToastMessage] = useState<string | null>(null);
+    const [currentUser, setCurrentUser] = useState<{ name?: string; email?: string } | null>(null);
     const menuRef = useRef<HTMLDivElement>(null);
 
     const normalized = normalizeRole(userRole);
-    const defaultUser = getRoleDefaultUser(userRole);
+    const fallbackName = [firstName, lastName].filter(Boolean).join(" ").trim() || getRoleDisplayName(userRole);
+    const displayName = currentUser?.name?.trim() || fallbackName;
+    const nameParts = displayName.split(/\s+/).filter(Boolean);
+    const initials = nameParts.length >= 2
+        ? `${nameParts[0].charAt(0)}${nameParts[1].charAt(0)}`.toUpperCase()
+        : displayName.slice(0, 2).toUpperCase();
+
+    useEffect(() => {
+        setCurrentUser(getCurrentUser());
+    }, [userRole]);
 
     useEffect(() => {
         function handleClickOutside(event: MouseEvent) {
@@ -140,6 +155,17 @@ export default function Sidebar({ userRole }: SidebarProps) {
                         </div>
                         <button
                             type="button"
+                            onClick={() => {
+                                setShowProfileMenu(false);
+                                setShowChangePasswordModal(true);
+                            }}
+                            className="mb-1.5 flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-normal text-slate-700 bg-slate-100 dark:text-slate-200 dark:bg-white/10 transition-all hover:bg-slate-200 dark:hover:bg-white/20 cursor-pointer"
+                        >
+                            <KeyRound className="h-4 w-4" />
+                            Change Password
+                        </button>
+                        <button
+                            type="button"
                             onClick={async () => {
                                 try {
                                     const { api, clearAuthSession } = await import("@/lib/api");
@@ -166,11 +192,11 @@ export default function Sidebar({ userRole }: SidebarProps) {
                 >
                     <div className="flex items-center gap-2 overflow-hidden">
                         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#3C43EC] text-xs font-bold text-white border border-black/10 dark:border-white/10">
-                            {defaultUser.lastName ? `${defaultUser.firstName.charAt(0)}${defaultUser.lastName.charAt(0)}` : defaultUser.firstName.slice(0, 2).toUpperCase()}
+                            {initials}
                         </div>
                         <div className="flex flex-col truncate">
                             <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">
-                                {defaultUser.lastName ? `${defaultUser.firstName} ${defaultUser.lastName}` : defaultUser.firstName}
+                                {displayName}
                             </span>
                             <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
                                 {normalized}
@@ -183,6 +209,16 @@ export default function Sidebar({ userRole }: SidebarProps) {
                         </button>
                     </div>
                 </div>
+                <AlertifyToast
+                    type="success"
+                    message={toastMessage}
+                    onClose={() => setToastMessage(null)}
+                />
+                <ChangePasswordModal
+                    isOpen={showChangePasswordModal}
+                    onClose={() => setShowChangePasswordModal(false)}
+                    onSuccess={(msg) => setToastMessage(msg)}
+                />
             </div>
 
         </aside>
