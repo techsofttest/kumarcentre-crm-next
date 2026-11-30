@@ -566,11 +566,7 @@ export default function PhysioReferralDetailPage() {
                                                     </span>
                                                 )}
 
-                                                {s.charge_amount !== null && (
-                                                    <span className="font-mono text-xs font-semibold text-foreground/80">
-                                                        {s.charge_amount > 0 ? `₹${s.charge_amount.toLocaleString()}` : "Covered by Package"}
-                                                    </span>
-                                                )}
+                                               
                                             </div>
                                         </div>
 
