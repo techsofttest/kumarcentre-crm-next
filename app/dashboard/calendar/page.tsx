@@ -100,13 +100,13 @@ export default function CalendarMatrix() {
 
         setIsLoading(true);
         try {
-            // 1. Fetch doctors and appointments (gracefully fall back to public doctors if admin endpoint is forbidden)
+            // 1. Fetch active doctors (accessible to both Admin and Receptionist) with public fallback
             const fetchDoctors = async () => {
                 try {
-                    return await api.getAdminDoctors();
+                    return await api.getReceptionistDoctors();
                 } catch {
                     const pub = await api.getPublicDoctors();
-                    return { data: pub.data, specializations: [] };
+                    return { data: pub.data };
                 }
             };
 
@@ -119,11 +119,16 @@ export default function CalendarMatrix() {
 
             // Add registered doctors
             (doctorsRes.data || []).forEach((doc: any) => {
+                const specializationName =
+                    typeof doc.specialization === "string"
+                        ? doc.specialization
+                        : doc.specialization?.name;
+
                 lanes.push({
                     id: doc.id,
                     name: doc.name,
                     role: "Doctor",
-                    specialization: doc.specialization?.name || "Consultant",
+                    specialization: specializationName || "Consultant",
                 });
             });
 

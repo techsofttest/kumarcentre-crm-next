@@ -110,6 +110,20 @@ export const api = {
     logout: () => apiClient<{ message: string }>('/auth/logout', { method: 'POST' }),
 
     // Receptionist
+    getReceptionistDoctors: () =>
+        apiClient<{
+            data: Array<{
+                id: number;
+                name: string;
+                specialization_id: number;
+                specialization?: { id: number; name: string } | string | null;
+                default_appointment_duration?: number;
+                is_active?: boolean;
+                show_on_public_booking?: boolean;
+                schedules?: any[];
+                exceptions?: any[];
+            }>;
+        }>('/receptionist/doctors'),
     getAppointments: (params?: Record<string, string>) => {
         const searchParams = new URLSearchParams(params);
         const query = searchParams.toString() ? `?${searchParams.toString()}` : '';
