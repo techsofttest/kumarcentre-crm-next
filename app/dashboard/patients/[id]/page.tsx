@@ -20,7 +20,9 @@ import {
 import { api, ApiError } from "@/lib/api";
 import { normalizeRole } from "@/lib/roles";
 import { FlatpickrDob } from "@/components/ui/flatpickr-dob";
+import { MobileNumberInput } from "@/components/ui/mobile-number-input";
 import { NewPhysioReferralModal } from "@/components/physio/NewPhysioReferralModal";
+import { validatePhoneValue } from "@/lib/phone";
 
 interface PatientData {
     id: number;
@@ -166,6 +168,14 @@ export default function PatientDetailPage() {
     const handleUpdatePatient = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!patient) return;
+
+        const mobileErr = validatePhoneValue(editMobile, { required: true, label: "Primary mobile number" });
+        const altErr = validatePhoneValue(editAltMobile, { required: false, label: "Alternate contact number" });
+        if (mobileErr || altErr) {
+            setErrorMessage(mobileErr || altErr);
+            return;
+        }
+
         setIsSavingProfile(true);
         setErrorMessage(null);
         setSuccessMessage(null);
@@ -458,12 +468,12 @@ export default function PatientDetailPage() {
 
                                 <div>
                                     <label className="mb-1 block text-xs font-bold text-foreground">Primary Mobile Number *</label>
-                                    <input
-                                        type="text"
-                                        required
+                                    <MobileNumberInput
                                         value={editMobile}
-                                        onChange={(e) => setEditMobile(e.target.value)}
-                                        className="h-10 w-full rounded-lg border border-black/15 bg-white dark:bg-zinc-900 px-3 text-xs text-foreground focus:border-purple-600 focus:outline-none dark:border-white/15"
+                                        onChange={setEditMobile}
+                                        required
+                                        label="Primary mobile number"
+                                        inputClassName="h-10"
                                     />
                                 </div>
                             </div>
@@ -472,12 +482,12 @@ export default function PatientDetailPage() {
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div>
                                     <label className="mb-1 block text-xs font-bold text-foreground">Alternate Contact / WhatsApp Number</label>
-                                    <input
-                                        type="text"
+                                    <MobileNumberInput
                                         value={editAltMobile}
-                                        onChange={(e) => setEditAltMobile(e.target.value)}
+                                        onChange={setEditAltMobile}
+                                        label="Alternate contact number"
                                         placeholder="Optional"
-                                        className="h-10 w-full rounded-lg border border-black/15 bg-white dark:bg-zinc-900 px-3 text-xs text-foreground focus:border-purple-600 focus:outline-none dark:border-white/15"
+                                        inputClassName="h-10"
                                     />
                                 </div>
 

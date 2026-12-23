@@ -7,6 +7,8 @@ import { AlertifyToast } from "@/components/ui/alertify-toast";
 import { DetailDrawer } from "@/components/ui/detail-drawer";
 import { NewAppointmentModal } from "@/components/appointments/NewAppointmentModal";
 import { NewPhysioReferralModal } from "@/components/physio/NewPhysioReferralModal";
+import { CheckInPaymentModal, type CheckInAppointmentTarget } from "@/components/appointments/CheckInPaymentModal";
+import { AppointmentPaymentBadge, AppointmentPaymentSummaryBox } from "@/components/appointments/AppointmentPaymentSummaryBox";
 import {
     Search,
     Plus,
@@ -28,7 +30,7 @@ import {
     Phone
 } from "lucide-react";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, type AppointmentPaymentItem } from "@/lib/api";
 import { notifyQueueUpdate } from "@/lib/queue-sync";
 import { formatIstDate, formatIstTime12h, toIstYmd } from "@/lib/date-utils";
 
@@ -80,6 +82,12 @@ interface AppointmentRecord {
     physio_completion_notes: string | null;
     doctor_remarks?: string | null;
     is_referred_to_physio?: boolean;
+    consultation_fee?: string | number;
+    paid_amount?: string | number;
+    outstanding_amount?: string | number;
+    payment_status?: string;
+    payment_status_label?: string;
+    payments?: AppointmentPaymentItem[];
     patient?: PatientInfo;
     doctor?: DoctorInfo;
     assigned_physiotherapist?: PhysioInfo | null;
@@ -121,6 +129,9 @@ export default function AppointmentsManager() {
 
     // Physio Referral Modal
     const [isReferralModalOpen, setIsReferralModalOpen] = useState(false);
+
+    // Check-In & Payment Modal
+    const [checkInTarget, setCheckInTarget] = useState<CheckInAppointmentTarget | null>(null);
 
     const [alertMessage, setAlertMessage] = useState<string | null>(null);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -182,30 +193,9 @@ export default function AppointmentsManager() {
         }
     };
 
-    // Receptionist Check-In
-    const handleCheckIn = async (id: number, confirmLate = false) => {
-        setIsSubmittingAction(true);
-        try {
-            const res = await api.checkInAppointment(id, confirmLate ? { confirm_late: true } : undefined);
-            if (res.requires_confirmation) {
-                setIsSubmittingAction(false);
-                if (window.confirm(res.warning_message || "The scheduled appointment time has passed. Are you sure you want to check in this patient?")) {
-                    await handleCheckIn(id, true);
-                }
-                return;
-            }
-            setAlertMessage("Patient successfully checked in and moved to doctor queue.");
-            notifyQueueUpdate("CHECK_IN", { appointmentId: id });
-            fetchAppointments();
-            if (selectedApt && selectedApt.id === id) {
-                setSelectedApt((prev) => (prev ? { ...prev, status: "checked_in" } : null));
-            }
-            setTimeout(() => setAlertMessage(null), 4000);
-        } catch (err: any) {
-            setErrorMessage(err.message || "Failed to check in patient.");
-        } finally {
-            setIsSubmittingAction(false);
-        }
+    // Receptionist Check-In (opens payment-aware check-in modal)
+    const handleCheckIn = (apt: AppointmentRecord) => {
+        setCheckInTarget(apt);
     };
 
     // Submit Action Modal (Reject, Cancel, Reschedule, Assign Physio)
@@ -408,28 +398,35 @@ export default function AppointmentsManager() {
                                             {apt.appointment_type.replace('_', ' ')}
                                         </td>
                                         <td className="px-4 py-3">
-                                            <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                                                ((apt as any).display_status ?? apt.status) === "confirmed"
-                                                    ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300"
-                                                    : ((apt as any).display_status ?? apt.status) === "checked_in"
-                                                    ? "bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300"
-                                                    : ((apt as any).display_status ?? apt.status) === "in_consultation"
-                                                    ? "bg-indigo-100 text-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-300"
-                                                    : ((apt as any).display_status ?? apt.status) === "pending_confirmation"
-                                                    ? "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300"
-                                                    : ((apt as any).display_status ?? apt.status) === "completed"
-                                                    ? "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300"
-                                                    : "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300"
-                                            }`}>
-                                                {(apt as any).status_label || (((apt as any).display_status ?? apt.status) === "no_show" ? "No Show" : apt.status.replace(/_/g, ' '))}
-                                            </span>
+                                            <div className="flex flex-col items-start gap-1">
+                                                <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                                                    ((apt as any).display_status ?? apt.status) === "confirmed"
+                                                        ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300"
+                                                        : ((apt as any).display_status ?? apt.status) === "checked_in"
+                                                        ? "bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300"
+                                                        : ((apt as any).display_status ?? apt.status) === "in_consultation"
+                                                        ? "bg-indigo-100 text-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-300"
+                                                        : ((apt as any).display_status ?? apt.status) === "pending_confirmation"
+                                                        ? "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300"
+                                                        : ((apt as any).display_status ?? apt.status) === "completed"
+                                                        ? "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300"
+                                                        : "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300"
+                                                }`}>
+                                                    {(apt as any).status_label || (((apt as any).display_status ?? apt.status) === "no_show" ? "No Show" : apt.status.replace(/_/g, ' '))}
+                                                </span>
+                                                <AppointmentPaymentBadge
+                                                    appointmentType={apt.appointment_type}
+                                                    paymentStatus={apt.payment_status}
+                                                    consultationFee={apt.consultation_fee}
+                                                />
+                                            </div>
                                         </td>
                                         <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                                             <div className="flex items-center justify-end gap-1.5">
                                                 {apt.status === "confirmed" && (apt as any).check_in_eligibility?.eligible && (
                                                     <button
                                                         type="button"
-                                                        onClick={() => handleCheckIn(apt.id)}
+                                                        onClick={() => handleCheckIn(apt)}
                                                         disabled={isSubmittingAction}
                                                         className="inline-flex items-center gap-1 rounded bg-sky-600 hover:bg-sky-700 text-white px-2 py-1 text-xs font-semibold transition-colors cursor-pointer"
                                                         title="Check-in arriving patient"
@@ -533,6 +530,17 @@ export default function AppointmentsManager() {
                             </div>
                         </div>
 
+                        {/* Consultation Payment Info (New Registration only) */}
+                        <AppointmentPaymentSummaryBox
+                            appointmentType={selectedApt.appointment_type}
+                            consultationFee={selectedApt.consultation_fee}
+                            paidAmount={selectedApt.paid_amount}
+                            outstandingAmount={selectedApt.outstanding_amount}
+                            paymentStatus={selectedApt.payment_status}
+                            paymentStatusLabel={selectedApt.payment_status_label}
+                            payments={selectedApt.payments}
+                        />
+
                         {/* Clinical / Internal notes */}
                         {selectedApt.internal_notes && (
                             <div>
@@ -609,7 +617,7 @@ export default function AppointmentsManager() {
                                         <Button
                                             variant="filled"
                                             size="sm"
-                                            onClick={() => handleCheckIn(selectedApt.id)}
+                                            onClick={() => handleCheckIn(selectedApt)}
                                             disabled={isSubmittingAction}
                                             className="bg-sky-600 hover:bg-sky-700 text-white w-full flex items-center justify-center gap-1.5"
                                         >
@@ -782,6 +790,25 @@ export default function AppointmentsManager() {
                     appointmentId={selectedApt.id}
                 />
             )}
+
+            {/* Check-In & Consultation Fee Collection Modal */}
+            <CheckInPaymentModal
+                appointment={checkInTarget}
+                onClose={() => setCheckInTarget(null)}
+                onSuccess={(res) => {
+                    const checkedInId = checkInTarget?.id;
+                    setCheckInTarget(null);
+                    setAlertMessage(res.message || "Patient successfully checked in and moved to doctor queue.");
+                    if (checkedInId) {
+                        notifyQueueUpdate("CHECK_IN", { appointmentId: checkedInId });
+                    }
+                    if (selectedApt && selectedApt.id === checkedInId && res.appointment) {
+                        setSelectedApt((prev) => (prev ? { ...prev, ...res.appointment, status: "checked_in" } : null));
+                    }
+                    fetchAppointments();
+                    setTimeout(() => setAlertMessage(null), 4000);
+                }}
+            />
         </div>
     );
 }

@@ -20,7 +20,8 @@ import {
     Building2,
     Clock,
     User,
-    KeyRound
+    KeyRound,
+    Receipt
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { AlertifyToast } from "@/components/ui/alertify-toast";
@@ -52,7 +53,8 @@ const sidebarConfig = [
 
     // Administration & Operations
     { label: "Our Team", route: "/dashboard/staff", roles: ["admin", "super_admin", "administrator"], icon: Users },
-    { label: "Physio Ledger", route: "/dashboard/payments", roles: ["admin", "Receptionist", "Physiotherapist", "super_admin", "administrator", "reception"], icon: CreditCard },
+    { label: "Consultation Ledger", route: "/dashboard/consultation-ledger", roles: ["admin", "Receptionist", "super_admin", "administrator", "reception"], icon: Receipt },
+    { label: "Physio Ledger", route: "/dashboard/payments", roles: ["admin", "Receptionist", "super_admin", "administrator", "reception"], icon: CreditCard },
     { label: "Physio Reports", route: "/dashboard/physiotherapist/reports", roles: ["admin", "Physiotherapist", "super_admin", "administrator"], icon: FileText },
 
     // Clinic Operating Schedule & Exclusions (Restricted to Admin Only)

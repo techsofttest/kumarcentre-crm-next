@@ -30,6 +30,7 @@ interface DoctorRecord {
     login_email?: string | null;
     mobile_number: string | null;
     default_appointment_duration: number;
+    consultation_fee: string | number;
     public_profile_description: string | null;
     is_active: boolean;
     show_on_public_booking: boolean;
@@ -56,7 +57,19 @@ export default function StaffManagement() {
     const [newDocEmail, setNewDocEmail] = useState("");
     const [newDocPhone, setNewDocPhone] = useState("");
     const [newDocDuration, setNewDocDuration] = useState(30);
+    const [newDocFee, setNewDocFee] = useState("0");
     const [newDocDesc, setNewDocDesc] = useState("");
+
+    // Modal state for editing an existing Doctor
+    const [editingDoctor, setEditingDoctor] = useState<DoctorRecord | null>(null);
+    const [editDocName, setEditDocName] = useState("");
+    const [editDocSpecId, setEditDocSpecId] = useState<number | "">("");
+    const [editDocPhone, setEditDocPhone] = useState("");
+    const [editDocDuration, setEditDocDuration] = useState(30);
+    const [editDocFee, setEditDocFee] = useState("0");
+    const [editDocDesc, setEditDocDesc] = useState("");
+    const [editDocPublicBooking, setEditDocPublicBooking] = useState(true);
+    const [isUpdating, setIsUpdating] = useState(false);
 
     const fetchStaff = async () => {
         setIsLoading(true);
@@ -83,6 +96,12 @@ export default function StaffManagement() {
         e.preventDefault();
         if (!newDocName.trim() || !newDocSpecId) return;
 
+        const parsedFee = Number(newDocFee);
+        if (Number.isNaN(parsedFee) || parsedFee < 0) {
+            setErrorMessage("Consultation fee must be a valid non-negative amount.");
+            return;
+        }
+
         setIsSaving(true);
         setErrorMessage(null);
         try {
@@ -92,6 +111,7 @@ export default function StaffManagement() {
                 email: newDocEmail.trim() || undefined,
                 mobile_number: newDocPhone.trim() || undefined,
                 default_appointment_duration: Number(newDocDuration),
+                consultation_fee: Number(parsedFee.toFixed(2)),
                 public_profile_description: newDocDesc.trim() || undefined,
                 is_active: true,
                 show_on_public_booking: true,
@@ -101,6 +121,7 @@ export default function StaffManagement() {
             setNewDocName("");
             setNewDocEmail("");
             setNewDocPhone("");
+            setNewDocFee("0");
             setNewDocDesc("");
             setAlertMessage(`Dr. ${newDocName} registered successfully with default working schedules!`);
             fetchStaff();
@@ -109,6 +130,51 @@ export default function StaffManagement() {
             setErrorMessage(err.message || "Failed to create doctor profile.");
         } finally {
             setIsSaving(false);
+        }
+    };
+
+    const openEditModal = (doc: DoctorRecord) => {
+        setEditingDoctor(doc);
+        setEditDocName(doc.name);
+        setEditDocSpecId(doc.specialization_id);
+        setEditDocPhone(doc.mobile_number || "");
+        setEditDocDuration(doc.default_appointment_duration || 30);
+        setEditDocFee(String(Number(doc.consultation_fee ?? 0)));
+        setEditDocDesc(doc.public_profile_description || "");
+        setEditDocPublicBooking(Boolean(doc.show_on_public_booking));
+    };
+
+    const handleUpdateDoctor = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!editingDoctor || !editDocName.trim() || !editDocSpecId) return;
+
+        const parsedFee = Number(editDocFee);
+        if (Number.isNaN(parsedFee) || parsedFee < 0) {
+            setErrorMessage("Consultation fee must be a valid non-negative amount.");
+            return;
+        }
+
+        setIsUpdating(true);
+        setErrorMessage(null);
+        try {
+            await api.updateDoctor(editingDoctor.id, {
+                name: editDocName.trim(),
+                specialization_id: Number(editDocSpecId),
+                mobile_number: editDocPhone.trim() || null,
+                default_appointment_duration: Number(editDocDuration),
+                consultation_fee: Number(parsedFee.toFixed(2)),
+                public_profile_description: editDocDesc.trim() || null,
+                show_on_public_booking: editDocPublicBooking,
+            });
+
+            setAlertMessage(`Dr. ${editDocName.trim()} updated successfully.`);
+            setEditingDoctor(null);
+            fetchStaff();
+            setTimeout(() => setAlertMessage(null), 4000);
+        } catch (err: any) {
+            setErrorMessage(err.message || "Failed to update doctor profile.");
+        } finally {
+            setIsUpdating(false);
         }
     };
 
@@ -146,6 +212,14 @@ export default function StaffManagement() {
                 </div>
 
                 <div className="flex gap-2.5">
+                    <Button
+                        variant="filled"
+                        icon={Plus}
+                        onClick={() => setShowAddModal(true)}
+                        className="bg-purple-600 hover:bg-purple-700 text-white"
+                    >
+                        Register Doctor
+                    </Button>
                     <Link href="/dashboard/schedule">
                         <Button variant="outline" icon={Calendar}>
                             Working Schedules
@@ -190,6 +264,7 @@ export default function StaffManagement() {
                                     <th className="px-4 py-3">Clinician / Doctor</th>
                                     <th className="px-4 py-3">Username</th>
                                     <th className="px-4 py-3">Contact</th>
+                                    <th className="px-4 py-3">Consultation Fee</th>
                                     <th className="px-4 py-3">Status</th>
                                     <th className="px-4 py-3 text-right">Actions</th>
                                 </tr>
@@ -214,6 +289,9 @@ export default function StaffManagement() {
                                         <td className="px-4 py-3.5">
                                             <div className="text-foreground">{doc.mobile_number || "—"}</div>
                                         </td>
+                                        <td className="px-4 py-3.5 font-mono font-semibold text-foreground">
+                                            ₹{Number(doc.consultation_fee ?? 0).toFixed(2)}
+                                        </td>
                                         <td className="px-4 py-3.5">
                                             <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
                                                 doc.is_active
@@ -224,6 +302,13 @@ export default function StaffManagement() {
                                             </span>
                                         </td>
                                         <td className="px-4 py-3.5 text-right space-x-3">
+                                            <button
+                                                type="button"
+                                                onClick={() => openEditModal(doc)}
+                                                className="text-xs font-semibold text-blue-600 hover:text-blue-800 dark:text-blue-400"
+                                            >
+                                                Edit
+                                            </button>
                                             <button
                                                 type="button"
                                                 onClick={() => {
@@ -353,6 +438,25 @@ export default function StaffManagement() {
 
                             <div>
                                 <label className="block text-xs font-semibold text-foreground mb-1">
+                                    Consultation Fee (₹) <span className="text-red-500">*</span>
+                                </label>
+                                <input
+                                    type="number"
+                                    required
+                                    min={0}
+                                    step="0.01"
+                                    value={newDocFee}
+                                    onChange={(e) => setNewDocFee(e.target.value)}
+                                    placeholder="0.00"
+                                    className="w-full rounded-md border border-foreground/20 bg-white dark:bg-zinc-800 px-3 py-2 text-xs text-foreground focus:border-purple-600 focus:outline-none"
+                                />
+                                <p className="mt-1 text-[11px] text-foreground/50">
+                                    Applies only to New Registration appointments. Use 0 for zero-fee doctors.
+                                </p>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold text-foreground mb-1">
                                     Clinical Profile / Qualifications (Optional)
                                 </label>
                                 <textarea
@@ -383,6 +487,148 @@ export default function StaffManagement() {
                                 >
                                     {isSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                                     {isSaving ? "Registering..." : "Register Doctor"}
+                                </Button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal: Edit Existing Doctor */}
+            {editingDoctor && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+                    <div className="w-full max-w-lg rounded-2xl bg-white p-6 dark:bg-zinc-900 border border-black/10 dark:border-white/10">
+                        <div className="flex items-center justify-between border-b border-black/10 dark:border-white/10 pb-3">
+                            <h3 className="text-base font-bold text-foreground flex items-center gap-2">
+                                <Stethoscope className="h-4 w-4 text-purple-600" /> Edit Doctor Profile & Fee
+                            </h3>
+                            <button
+                                onClick={() => setEditingDoctor(null)}
+                                className="text-foreground/50 hover:text-foreground"
+                            >
+                                <X className="h-4 w-4" />
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleUpdateDoctor} className="mt-4 flex flex-col gap-4">
+                            <div>
+                                <label className="block text-xs font-semibold text-foreground mb-1">
+                                    Doctor Full Name <span className="text-red-500">*</span>
+                                </label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={editDocName}
+                                    onChange={(e) => setEditDocName(e.target.value)}
+                                    className="w-full rounded-md border border-foreground/20 bg-white dark:bg-zinc-800 px-3 py-2 text-xs text-foreground focus:border-purple-600 focus:outline-none"
+                                />
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-xs font-semibold text-foreground mb-1">
+                                        Specialization <span className="text-red-500">*</span>
+                                    </label>
+                                    <select
+                                        value={editDocSpecId}
+                                        onChange={(e) => setEditDocSpecId(Number(e.target.value))}
+                                        className="w-full rounded-md border border-foreground/20 bg-white dark:bg-zinc-800 px-3 py-2 text-xs text-foreground focus:border-purple-600 focus:outline-none cursor-pointer"
+                                    >
+                                        {specializations.map((spec) => (
+                                            <option key={spec.id} value={spec.id}>
+                                                {spec.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label className="block text-xs font-semibold text-foreground mb-1">
+                                        Slot Duration (Mins) <span className="text-red-500">*</span>
+                                    </label>
+                                    <input
+                                        type="number"
+                                        required
+                                        min={5}
+                                        max={120}
+                                        step={5}
+                                        value={editDocDuration}
+                                        onChange={(e) => setEditDocDuration(Number(e.target.value))}
+                                        className="w-full rounded-md border border-foreground/20 bg-white dark:bg-zinc-800 px-3 py-2 text-xs text-foreground focus:border-purple-600 focus:outline-none"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-xs font-semibold text-foreground mb-1">
+                                        Consultation Fee (₹) <span className="text-red-500">*</span>
+                                    </label>
+                                    <input
+                                        type="number"
+                                        required
+                                        min={0}
+                                        step="0.01"
+                                        value={editDocFee}
+                                        onChange={(e) => setEditDocFee(e.target.value)}
+                                        className="w-full rounded-md border border-foreground/20 bg-white dark:bg-zinc-800 px-3 py-2 text-xs text-foreground focus:border-purple-600 focus:outline-none"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-xs font-semibold text-foreground mb-1">
+                                        Mobile Number
+                                    </label>
+                                    <input
+                                        type="tel"
+                                        value={editDocPhone}
+                                        onChange={(e) => setEditDocPhone(e.target.value)}
+                                        className="w-full rounded-md border border-foreground/20 bg-white dark:bg-zinc-800 px-3 py-2 text-xs text-foreground focus:border-purple-600 focus:outline-none"
+                                    />
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold text-foreground mb-1">
+                                    Clinical Profile / Qualifications (Optional)
+                                </label>
+                                <textarea
+                                    value={editDocDesc}
+                                    onChange={(e) => setEditDocDesc(e.target.value)}
+                                    rows={2}
+                                    className="w-full rounded-md border border-foreground/20 bg-white dark:bg-zinc-800 p-2.5 text-xs text-foreground focus:border-purple-600 focus:outline-none"
+                                />
+                            </div>
+
+                            <label className="flex items-center gap-2 text-xs text-foreground/80 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={editDocPublicBooking}
+                                    onChange={(e) => setEditDocPublicBooking(e.target.checked)}
+                                    className="h-4 w-4 rounded border-foreground/30 text-purple-600"
+                                />
+                                <span>Show doctor on public online booking</span>
+                            </label>
+
+                            <div className="mt-2 flex justify-end gap-2.5">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setEditingDoctor(null)}
+                                    disabled={isUpdating}
+                                >
+                                    Cancel
+                                </Button>
+                                <Button
+                                    type="submit"
+                                    variant="filled"
+                                    size="sm"
+                                    disabled={isUpdating}
+                                    className="bg-purple-600 hover:bg-purple-700 text-white flex items-center gap-1.5"
+                                >
+                                    {isUpdating && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                                    {isUpdating ? "Saving..." : "Save Changes"}
                                 </Button>
                             </div>
                         </form>

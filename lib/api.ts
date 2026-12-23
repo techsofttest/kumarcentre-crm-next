@@ -90,6 +90,61 @@ export async function apiClient<T = any>(
     return data;
 }
 
+export type ConsultationPaymentMethod = 'cash' | 'upi' | 'card' | 'bank_transfer' | 'other';
+export type AppointmentPaymentStatusType = 'pending' | 'paid' | 'not_required';
+
+export interface AppointmentPaymentItem {
+    id: number;
+    transaction_number: string;
+    amount: string | number;
+    payment_method: ConsultationPaymentMethod | string;
+    payment_method_label: string;
+    reference_number?: string | null;
+    collection_stage: 'booking' | 'check_in' | string;
+    collection_stage_label: string;
+    paid_at: string;
+    paid_at_formatted?: string;
+    collected_by?: { id: number; name: string } | null;
+    notes?: string | null;
+}
+
+export interface TodaysCollectionSummaryResponse {
+    date: string;
+    timezone: string;
+    summary: {
+        total_collected: string;
+        transaction_count: number;
+        booking_collected: string;
+        check_in_collected: string;
+        by_payment_method: Array<{
+            payment_method: ConsultationPaymentMethod | string;
+            label: string;
+            count: number;
+            total: string;
+        }>;
+    };
+    transactions: Array<{
+        id: number;
+        transaction_number: string;
+        paid_at: string;
+        paid_time: string;
+        amount: string;
+        payment_method: string;
+        payment_method_label: string;
+        reference_number?: string | null;
+        collection_stage: 'booking' | 'check_in' | string;
+        collection_stage_label: string;
+        appointment_id: number;
+        appointment_reference?: string | null;
+        appointment_status?: string | null;
+        patient_name?: string | null;
+        patient_file_number?: string | null;
+        doctor_name?: string | null;
+        collected_by_name?: string | null;
+        notes?: string | null;
+    }>;
+}
+
 export const api = {
     // Auth
     login: (credentials: { email: string; password: string }) =>
@@ -118,23 +173,64 @@ export const api = {
                 specialization_id: number;
                 specialization?: { id: number; name: string } | string | null;
                 default_appointment_duration?: number;
+                consultation_fee?: string | number;
                 is_active?: boolean;
                 show_on_public_booking?: boolean;
                 schedules?: any[];
                 exceptions?: any[];
             }>;
         }>('/receptionist/doctors'),
+    getReceptionistDoctorSlots: (doctorId: number, date: string, appointmentType?: string) => {
+        const query = new URLSearchParams({ date, _t: Date.now().toString() });
+        if (appointmentType) query.append('appointment_type', appointmentType);
+        return apiClient<{
+            date: string;
+            doctor_id: number;
+            doctor_name: string;
+            is_date_available?: boolean;
+            message?: string;
+            exclusion?: { id: number; is_clinic_wide: boolean; reason: string | null } | null;
+            slots: Array<{ start_time: string; start_time_24: string; end_time: string; end_time_24: string; is_available: boolean }>;
+        }>(`/receptionist/doctors/${doctorId}/slots?${query.toString()}`, { cache: 'no-store' });
+    },
     getAppointments: (params?: Record<string, string>) => {
         const searchParams = new URLSearchParams(params);
         const query = searchParams.toString() ? `?${searchParams.toString()}` : '';
         return apiClient(`/receptionist/appointments${query}`);
     },
+    getAppointmentPayments: (id: number) =>
+        apiClient<{
+            appointment: any;
+            consultation_fee: string;
+            paid_amount: string;
+            outstanding_amount: string;
+            payment_status: AppointmentPaymentStatusType;
+            payment_status_label: string;
+            payments: AppointmentPaymentItem[];
+        }>(`/receptionist/appointments/${id}/payments`),
+    getTodaysConsultationCollections: () =>
+        apiClient<TodaysCollectionSummaryResponse>('/receptionist/consultation-collections/today', {
+            cache: 'no-store',
+        }),
     confirmAppointment: (id: number) =>
         apiClient(`/receptionist/appointments/${id}/confirm`, { method: 'PATCH' }),
-    checkInAppointment: (id: number, payload?: { confirm_late?: boolean; check_in_remarks?: string }) =>
+    checkInAppointment: (
+        id: number,
+        payload?: {
+            confirm_late?: boolean;
+            check_in_remarks?: string;
+            payment?: {
+                payment_method: ConsultationPaymentMethod;
+                reference_number?: string;
+                notes?: string;
+                idempotency_key?: string;
+            };
+        }
+    ) =>
         apiClient<{
             message?: string;
             requires_confirmation?: boolean;
+            requires_payment?: boolean;
             check_in_type?: string;
             warning_message?: string;
             appointment: any;
@@ -212,6 +308,11 @@ export const api = {
         assigned_physio_id?: number | null;
         internal_notes?: string;
         send_whatsapp?: boolean;
+        collect_payment?: boolean;
+        payment_method?: ConsultationPaymentMethod;
+        payment_reference?: string;
+        payment_notes?: string;
+        idempotency_key?: string;
     }) =>
         apiClient<{
             message: string;
@@ -224,6 +325,12 @@ export const api = {
                 end_time: string;
                 status: string;
                 status_label: string;
+                consultation_fee?: string;
+                paid_amount?: string;
+                outstanding_amount?: string;
+                payment_status?: AppointmentPaymentStatusType;
+                payment_status_label?: string;
+                payments?: AppointmentPaymentItem[];
                 patient: { id: number; name: string; file_number: string | null; mobile_number: string };
                 doctor: { id: number; name: string };
                 assigned_physiotherapist?: { id: number; name: string } | null;
@@ -391,18 +498,18 @@ export const api = {
                     status: string;
                     status_label: string;
                     treatment_instructions: string;
-                    billing_model: string;
-                    billing_type: string;
-                    session_charge: number | null;
-                    package_price: number | null;
-                    included_sessions: number | null;
+                    billing_model?: string;
+                    billing_type?: string;
+                    session_charge?: number | null;
+                    package_price?: number | null;
+                    included_sessions?: number | null;
                     sessions_completed: number;
                     sessions_remaining: number | null;
-                    total_charges: number;
-                    total_payments: number;
-                    outstanding_balance: number;
-                    available_advance_credit: number;
-                    payment_status: string;
+                    total_charges?: number;
+                    total_payments?: number;
+                    outstanding_balance?: number;
+                    available_advance_credit?: number;
+                    payment_status?: string;
                     last_session_date: string | null;
                 }>;
                 meta: {
@@ -442,7 +549,7 @@ export const api = {
                 age: number | null;
                 gender: string | null;
             };
-            billing_plan: {
+            billing_plan?: {
                 billing_type: string;
                 billing_type_label: string;
                 session_charge: number | null;
@@ -450,18 +557,28 @@ export const api = {
                 package_price: number | null;
                 included_sessions: number | null;
             };
-            financial_summary: {
+            financial_summary?: {
+                treatment_cost?: number | null;
                 total_charges: number;
                 total_payments: number;
                 outstanding_balance: number;
+                excess_payment?: number;
                 available_advance_credit: number;
                 payment_status: string;
             };
+            cost_revisions?: Array<{
+                id: number;
+                previous_cost: number | null;
+                new_cost: number;
+                reason: string;
+                changed_by: string | null;
+                created_at: string;
+            }>;
             treatment_plan: {
-                billing_type: string;
+                billing_type?: string;
                 sessions_completed: number;
                 sessions_remaining: number | null;
-                package_payment_progress: number | null;
+                package_payment_progress?: number | null;
             };
             active_session: {
                 id: number;
@@ -483,9 +600,9 @@ export const api = {
                 additional_notes: string | null;
                 status: string;
                 status_label: string;
-                charge_amount: number | null;
+                charge_amount?: number | null;
             }>;
-            ledger: Array<{
+            ledger?: Array<{
                 id: number;
                 reference_number: string;
                 transaction_type: string;
@@ -659,7 +776,7 @@ export const api = {
                 total_sessions: number;
                 completed_sessions: number;
                 in_progress_sessions: number;
-                total_collections: number;
+                total_collections?: number;
                 total_referrals: number;
                 active_referrals: number;
                 completed_referrals: number;
@@ -674,7 +791,7 @@ export const api = {
                 patient_file_number: string | null;
                 physiotherapist_name: string;
                 status: string;
-                charge_amount: number;
+                charge_amount?: number;
             }>;
         }>(`/physiotherapist/reports${query}`, { cache: 'no-store' });
     },
@@ -1177,6 +1294,51 @@ export const api = {
 
     // Admin
     getAdminStats: () => apiClient('/admin/dashboard-stats'),
+    getConsultationLedger: (params?: {
+        page?: number;
+        search?: string;
+        collection_stage?: string;
+        payment_method?: string;
+    }) => {
+        const searchParams = new URLSearchParams();
+        if (params?.page) searchParams.set('page', String(params.page));
+        if (params?.search) searchParams.set('search', params.search);
+        if (params?.collection_stage) searchParams.set('collection_stage', params.collection_stage);
+        if (params?.payment_method) searchParams.set('payment_method', params.payment_method);
+        const query = searchParams.toString() ? `?${searchParams.toString()}` : '';
+        return apiClient<{
+            data: Array<{
+                id: number;
+                transaction_number: string;
+                paid_at: string | null;
+                paid_at_formatted: string | null;
+                amount: number;
+                payment_method: string;
+                payment_method_label: string;
+                reference_number: string | null;
+                collection_stage: 'booking' | 'check_in' | string;
+                collection_stage_label: string;
+                appointment_id: number;
+                appointment_reference: string | null;
+                appointment_date: string | null;
+                appointment_status: string | null;
+                patient_name: string | null;
+                patient_file_number: string | null;
+                patient_mobile_number: string | null;
+                doctor_name: string | null;
+                collected_by_name: string | null;
+                notes: string | null;
+            }>;
+            summary: {
+                total_collected: number;
+                booking_collected: number;
+                check_in_collected: number;
+                pending_fees: number;
+                transaction_count: number;
+            };
+            meta: { current_page: number; last_page: number; total: number };
+        }>(`/receptionist/consultation-ledger${query}`);
+    },
     getDailyReport: (date?: string) => {
         const query = date ? `?date=${encodeURIComponent(date)}` : '';
         return apiClient(`/admin/reports/daily${query}`);

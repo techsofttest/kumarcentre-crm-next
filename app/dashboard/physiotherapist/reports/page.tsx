@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
+import { normalizeRole } from "@/lib/roles";
 import { formatIstDate, getMonthStartIstYmd, getTodayIstYmd } from "@/lib/date-utils";
 
 function formatDateDisplay(dateStr: string | null | undefined): string {
@@ -33,6 +34,12 @@ export default function PhysioReportsPage() {
     const [reportData, setReportData] = useState<any | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
+    const [isPhysio, setIsPhysio] = useState(false);
+
+    useEffect(() => {
+        const storedRole = typeof window !== "undefined" ? localStorage.getItem("userRole") : null;
+        setIsPhysio(normalizeRole(storedRole) === "Physiotherapist");
+    }, []);
 
     const fetchReports = async () => {
         setIsLoading(true);
@@ -93,20 +100,22 @@ export default function PhysioReportsPage() {
             {reportData && (
                 <>
                     {/* Summary KPI Cards */}
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div className={`grid grid-cols-2 ${isPhysio ? "md:grid-cols-3" : "md:grid-cols-4"} gap-4`}>
                         <div className="rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 p-5 space-y-1 shadow-sm">
                             <span className="text-xs font-bold uppercase tracking-wider text-foreground/60">Total Sessions</span>
                             <div className="text-2xl font-bold text-foreground">{reportData.summary.total_sessions}</div>
                             <span className="text-xs text-emerald-600 font-semibold">{reportData.summary.completed_sessions} Completed</span>
                         </div>
 
-                        <div className="rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 p-5 space-y-1 shadow-sm">
-                            <span className="text-xs font-bold uppercase tracking-wider text-foreground/60">Collections</span>
-                            <div className="text-2xl font-bold font-mono text-emerald-600">
-                                ₹{reportData.summary.total_collections?.toLocaleString()}
+                        {!isPhysio && reportData.summary.total_collections !== undefined && (
+                            <div className="rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 p-5 space-y-1 shadow-sm">
+                                <span className="text-xs font-bold uppercase tracking-wider text-foreground/60">Collections</span>
+                                <div className="text-2xl font-bold font-mono text-emerald-600">
+                                    ₹{reportData.summary.total_collections?.toLocaleString()}
+                                </div>
+                                <span className="text-xs text-foreground/50">Recorded payments in range</span>
                             </div>
-                            <span className="text-xs text-foreground/50">Recorded payments in range</span>
-                        </div>
+                        )}
 
                         <div className="rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 p-5 space-y-1 shadow-sm">
                             <span className="text-xs font-bold uppercase tracking-wider text-foreground/60">Active Treatment</span>

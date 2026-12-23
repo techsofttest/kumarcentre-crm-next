@@ -22,8 +22,11 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FlatpickrDob } from "@/components/ui/flatpickr-dob";
+import { MobileNumberInput } from "@/components/ui/mobile-number-input";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
-import { api, ApiError } from "@/lib/api";
+import { BookingPaymentSection } from "@/components/appointments/BookingPaymentSection";
+import { api, ApiError, type ConsultationPaymentMethod } from "@/lib/api";
+import { sanitizeNationalDigits, validatePhoneValue } from "@/lib/phone";
 import { getPatientAge } from "@/lib/patient-utils";
 import { formatIstDate, formatIstTime12h, getTodayIstYmd } from "@/lib/date-utils";
 
@@ -52,6 +55,7 @@ interface DoctorItem {
     name: string;
     specialization: string;
     slot_duration?: number;
+    consultation_fee: number;
 }
 
 interface SlotItem {
@@ -127,6 +131,17 @@ export default function NewAppointmentPage() {
     const [internalNotes, setInternalNotes] = useState("");
     const [sendWhatsApp, setSendWhatsApp] = useState(true);
 
+    // Step 5b: Consultation Fee & Payment
+    const [collectPayment, setCollectPayment] = useState(false);
+    const [paymentMethod, setPaymentMethod] = useState<ConsultationPaymentMethod>("cash");
+    const [paymentReference, setPaymentReference] = useState("");
+    const [paymentNotes, setPaymentNotes] = useState("");
+    const [idempotencyKey, setIdempotencyKey] = useState(() =>
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? `book-${crypto.randomUUID()}`
+            : `book-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+    );
+
     // Step 6: Submission & Success
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [submissionError, setSubmissionError] = useState<string | null>(null);
@@ -134,11 +149,21 @@ export default function NewAppointmentPage() {
 
     // Load initial metadata (doctors, physiotherapists)
     useEffect(() => {
-        api.getPublicDoctors()
+        api.getReceptionistDoctors()
             .then((res) => {
                 if (res.data && res.data.length > 0) {
-                    setDoctors(res.data);
-                    setSelectedDoctorId(res.data[0].id);
+                    const mapped: DoctorItem[] = res.data.map((doc) => ({
+                        id: doc.id,
+                        name: doc.name,
+                        specialization:
+                            typeof doc.specialization === "string"
+                                ? doc.specialization
+                                : doc.specialization?.name || "",
+                        slot_duration: doc.default_appointment_duration,
+                        consultation_fee: Number(doc.consultation_fee ?? 0),
+                    }));
+                    setDoctors(mapped);
+                    setSelectedDoctorId(mapped[0].id);
                 }
             })
             .catch(() => { });
@@ -198,7 +223,7 @@ export default function NewAppointmentPage() {
         setSelectedSlot("");
         setSlotsMessage(null);
 
-        api.getDoctorSlots(Number(selectedDoctorId), appointmentDate, appointmentType)
+        api.getReceptionistDoctorSlots(Number(selectedDoctorId), appointmentDate, appointmentType)
             .then((res) => {
                 setSlots(res.slots || []);
                 if (res.message) {
@@ -219,8 +244,14 @@ export default function NewAppointmentPage() {
         e.preventDefault();
         setRegisterError(null);
 
-        if (!newName.trim() || !newMobile.trim()) {
-            setRegisterError("Patient name and primary mobile number are mandatory.");
+        const mobileErr = validatePhoneValue(newMobile, { required: true, label: "Primary mobile number" });
+        const altErr = validatePhoneValue(newAltMobile, { required: false, label: "Alternate contact number" });
+        if (!newName.trim() || mobileErr) {
+            setRegisterError(mobileErr || "Patient name and primary mobile number are mandatory.");
+            return;
+        }
+        if (altErr) {
+            setRegisterError(altErr);
             return;
         }
 
@@ -256,9 +287,17 @@ export default function NewAppointmentPage() {
         e.preventDefault();
         setSubmissionError(null);
 
-        if (!selectedPatient && (!newName.trim() || !newMobile.trim())) {
-            setSubmissionError("Please select an existing patient or enter Full Name and Mobile Number to register a new patient.");
-            return;
+        if (!selectedPatient) {
+            const mobileErr = validatePhoneValue(newMobile, { required: true, label: "Primary mobile number" });
+            const altErr = validatePhoneValue(newAltMobile, { required: false, label: "Alternate contact number" });
+            if (!newName.trim() || mobileErr) {
+                setSubmissionError(mobileErr || "Please select an existing patient or enter Full Name and Mobile Number to register a new patient.");
+                return;
+            }
+            if (altErr) {
+                setSubmissionError(altErr);
+                return;
+            }
         }
 
         if (!selectedDoctorId) {
@@ -293,6 +332,10 @@ export default function NewAppointmentPage() {
                 setShowInlineRegister(false);
             }
 
+            const selectedDoctor = doctors.find((d) => d.id === Number(selectedDoctorId));
+            const isEligibleForPayment =
+                appointmentType === "new_registration" && Number(selectedDoctor?.consultation_fee ?? 0) > 0;
+
             const bookedSlot = selectedSlot;
             const res = await api.createReceptionistAppointment({
                 patient_id: patientToBook.id,
@@ -303,6 +346,15 @@ export default function NewAppointmentPage() {
                 assigned_physio_id: appointmentType === "procedure" && selectedPhysioId ? Number(selectedPhysioId) : undefined,
                 internal_notes: internalNotes.trim() || undefined,
                 send_whatsapp: sendWhatsApp,
+                ...(isEligibleForPayment && collectPayment
+                    ? {
+                        collect_payment: true,
+                        payment_method: paymentMethod,
+                        payment_reference: paymentReference.trim() || undefined,
+                        payment_notes: paymentNotes.trim() || undefined,
+                        idempotency_key: idempotencyKey,
+                    }
+                    : { collect_payment: false }),
             });
 
             // Optimistically mark the booked slot as unavailable in current slots state
@@ -337,6 +389,15 @@ export default function NewAppointmentPage() {
         setNewGender("");
         setSelectedSlot("");
         setInternalNotes("");
+        setCollectPayment(false);
+        setPaymentMethod("cash");
+        setPaymentReference("");
+        setPaymentNotes("");
+        setIdempotencyKey(
+            typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+                ? `book-${crypto.randomUUID()}`
+                : `book-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+        );
         setSubmissionError(null);
         setRegisterError(null);
         refetchSlots();
@@ -414,6 +475,30 @@ export default function NewAppointmentPage() {
                             <span className="text-foreground/60">Appointment Type</span>
                             <span className="capitalize font-medium">{createdAppointment.appointment_type?.replace(/_/g, " ")}</span>
                         </div>
+                        {createdAppointment.appointment_type === "new_registration" && (
+                            <>
+                                <div className="flex justify-between items-center border-t border-black/5 dark:border-white/5 pt-2">
+                                    <span className="text-foreground/60">Consultation Fee</span>
+                                    <span className="font-mono font-semibold">
+                                        ₹{Number(createdAppointment.consultation_fee ?? 0).toFixed(2)}
+                                    </span>
+                                </div>
+                                <div className="flex justify-between items-center border-t border-black/5 dark:border-white/5 pt-2">
+                                    <span className="text-foreground/60">Payment Status</span>
+                                    <span
+                                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                            createdAppointment.payment_status === "paid"
+                                                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300"
+                                                : createdAppointment.payment_status === "pending"
+                                                ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+                                                : "bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300"
+                                        }`}
+                                    >
+                                        {createdAppointment.payment_status_label || createdAppointment.payment_status}
+                                    </span>
+                                </div>
+                            </>
+                        )}
                         {createdAppointment.assigned_physiotherapist && (
                             <div className="flex justify-between items-center border-t border-black/5 dark:border-white/5 pt-2">
                                 <span className="text-foreground/60">Assigned Physiotherapist</span>
@@ -469,8 +554,11 @@ export default function NewAppointmentPage() {
                                     type="button"
                                     onClick={() => {
                                         setAppointmentType(type.id as any);
-                                        if (type.id !== "new_registration" && selectedPatient && !selectedPatient.file_number) {
-                                            setSelectedPatient(null);
+                                        if (type.id !== "new_registration") {
+                                            setCollectPayment(false);
+                                            if (selectedPatient && !selectedPatient.file_number) {
+                                                setSelectedPatient(null);
+                                            }
                                         }
                                         setShowInlineRegister(false);
                                     }}
@@ -594,9 +682,13 @@ export default function NewAppointmentPage() {
                                     <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-foreground/40" />
                                     <input
                                         type="text"
+                                        inputMode={searchType === "mobile" ? "numeric" : "text"}
                                         value={searchQuery}
                                         onChange={(e) => {
-                                            setSearchQuery(e.target.value);
+                                            const val = searchType === "mobile"
+                                                ? sanitizeNationalDigits(e.target.value)
+                                                : e.target.value;
+                                            setSearchQuery(val);
                                             setShowInlineRegister(false);
                                         }}
                                         placeholder={
@@ -705,12 +797,12 @@ export default function NewAppointmentPage() {
                                                     <label className="block text-xs font-semibold text-foreground/70 mb-1">
                                                         Mobile Number *
                                                     </label>
-                                                    <input
-                                                        type="text"
+                                                    <MobileNumberInput
                                                         value={newMobile}
-                                                        onChange={(e) => setNewMobile(e.target.value)}
-                                                        placeholder=""
-                                                        className="w-full rounded-lg border border-black/15 bg-white dark:border-white/15 dark:bg-zinc-800 p-2.5 text-xs focus:border-purple-600 focus:outline-none"
+                                                        onChange={setNewMobile}
+                                                        required
+                                                        label="Mobile number"
+                                                        placeholder="Enter digits only"
                                                     />
                                                 </div>
                                             </div>
@@ -720,12 +812,11 @@ export default function NewAppointmentPage() {
                                                     <label className="block text-xs font-semibold text-foreground/70 mb-1">
                                                         Alternate Contact / WhatsApp (Optional)
                                                     </label>
-                                                    <input
-                                                        type="text"
+                                                    <MobileNumberInput
                                                         value={newAltMobile}
-                                                        onChange={(e) => setNewAltMobile(e.target.value)}
-                                                        placeholder=""
-                                                        className="w-full rounded-lg border border-black/15 bg-white dark:border-white/15 dark:bg-zinc-800 p-2.5 text-xs focus:border-purple-600 focus:outline-none"
+                                                        onChange={setNewAltMobile}
+                                                        label="Alternate contact number"
+                                                        placeholder="Optional"
                                                     />
                                                 </div>
 
@@ -900,6 +991,25 @@ export default function NewAppointmentPage() {
                     )}
 
                     {/* CARD 6: NOTES & CONFIRMATION */}
+                    {(() => {
+                        const selectedDoc = doctors.find((d) => d.id === Number(selectedDoctorId));
+                        return (
+                            <BookingPaymentSection
+                                appointmentType={appointmentType}
+                                doctorName={selectedDoc?.name}
+                                consultationFee={Number(selectedDoc?.consultation_fee ?? 0)}
+                                collectPayment={collectPayment}
+                                onCollectPaymentChange={setCollectPayment}
+                                paymentMethod={paymentMethod}
+                                onPaymentMethodChange={setPaymentMethod}
+                                paymentReference={paymentReference}
+                                onPaymentReferenceChange={setPaymentReference}
+                                paymentNotes={paymentNotes}
+                                onPaymentNotesChange={setPaymentNotes}
+                            />
+                        );
+                    })()}
+
                     <div className="rounded-xl border border-black/10 bg-white p-6 dark:border-white/10 dark:bg-zinc-900 space-y-4">
                         <h2 className="text-sm font-bold uppercase tracking-wider text-purple-700 dark:text-purple-400 flex items-center gap-2">
                             <FileText className="h-4 w-4" /> {appointmentType === "procedure" ? "6" : "5"}. Internal Notes & Notifications

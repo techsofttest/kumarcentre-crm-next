@@ -76,8 +76,7 @@ export default function DashboardLayout({
         if (normalized === "Physiotherapist") {
             const allowedPhysio =
                 pathname.startsWith("/dashboard/physiotherapist") ||
-                pathname.startsWith("/dashboard/patients") ||
-                pathname === "/dashboard/payments";
+                pathname.startsWith("/dashboard/patients");
             if (!allowedPhysio) {
                 router.replace(defaultPath);
                 return;

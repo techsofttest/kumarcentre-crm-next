@@ -18,9 +18,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { AlertifyToast } from "@/components/ui/alertify-toast";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, type AppointmentPaymentItem } from "@/lib/api";
 import { NewAppointmentModal } from "@/components/appointments/NewAppointmentModal";
 import { NewPhysioReferralModal } from "@/components/physio/NewPhysioReferralModal";
+import { CheckInPaymentModal, type CheckInAppointmentTarget } from "@/components/appointments/CheckInPaymentModal";
+import { AppointmentPaymentBadge } from "@/components/appointments/AppointmentPaymentSummaryBox";
+import { TodaysConsultationCollectionsCard } from "@/components/appointments/TodaysConsultationCollectionsCard";
 import { notifyQueueUpdate } from "@/lib/queue-sync";
 
 interface AppointmentItem {
@@ -33,6 +36,12 @@ interface AppointmentItem {
     status: string;
     reminder_response: string | null;
     internal_notes: string | null;
+    consultation_fee?: string | number;
+    paid_amount?: string | number;
+    outstanding_amount?: string | number;
+    payment_status?: string;
+    payment_status_label?: string;
+    payments?: AppointmentPaymentItem[];
     patient: {
         id: number;
         name: string;
@@ -62,7 +71,8 @@ export default function ReceptionistDashboard() {
     });
     const [isLoading, setIsLoading] = useState(true);
     const [activeTab, setActiveTab] = useState<"today" | "awaiting_check_in" | "pending" | "confirmed" | "upcoming" | "no_show" | "cancelled">("today");
-    const [lateCheckInModal, setLateCheckInModal] = useState<{ id: number; message: string; remarks: string } | null>(null);
+    const [checkInTarget, setCheckInTarget] = useState<CheckInAppointmentTarget | null>(null);
+    const [collectionsRefreshSignal, setCollectionsRefreshSignal] = useState(0);
     const [searchTerm, setSearchTerm] = useState("");
     const [alertMessage, setAlertMessage] = useState<string | null>(null);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -92,6 +102,7 @@ export default function ReceptionistDashboard() {
             if (res.counts) {
                 setCounts(res.counts);
             }
+            setCollectionsRefreshSignal((prev) => prev + 1);
         } catch (err: any) {
             setErrorMessage(err.message || "Failed to load appointments from server.");
         } finally {
@@ -120,32 +131,8 @@ export default function ReceptionistDashboard() {
         }
     };
 
-    const handleCheckIn = async (id: number, confirmLate = false, remarks?: string) => {
-        setIsSubmittingAction(true);
-        setErrorMessage(null);
-        try {
-            const res = await api.checkInAppointment(
-                id,
-                confirmLate ? { confirm_late: true, check_in_remarks: remarks?.trim() || undefined } : undefined
-            );
-            if (res.requires_confirmation) {
-                setLateCheckInModal({
-                    id,
-                    message: res.warning_message || "The scheduled appointment time has passed. Are you sure you want to check in this patient?",
-                    remarks: "",
-                });
-                return;
-            }
-            setLateCheckInModal(null);
-            setAlertMessage("Patient successfully checked in and moved to doctor queue.");
-            notifyQueueUpdate("CHECK_IN", { appointmentId: id });
-            fetchAppointments();
-            setTimeout(() => setAlertMessage(null), 4000);
-        } catch (err: any) {
-            setErrorMessage(err.message || "Failed to check in patient.");
-        } finally {
-            setIsSubmittingAction(false);
-        }
+    const handleCheckIn = (apt: AppointmentItem) => {
+        setCheckInTarget(apt);
     };
 
     const openReasonModal = (action: "reject" | "cancel", id: number) => {
@@ -399,23 +386,30 @@ export default function ReceptionistDashboard() {
                                             <span className="capitalize">{apt.appointment_type.replace('_', ' ')}</span>
                                         </td>
                                         <td className="px-4 py-3.5">
-                                            <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ${apt.status === "confirmed"
-                                                    ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300"
-                                                    : apt.status === "checked_in"
-                                                        ? "bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300"
-                                                        : apt.status === "pending_confirmation"
-                                                            ? "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300"
-                                                            : apt.status === "completed"
-                                                                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300"
-                                                                : "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300"
-                                                }`}>
-                                                {(apt as any).status_label || (apt.status === "no_show" ? "No Show" : apt.status.replace('_', ' '))}
-                                            </span>
-                                            {(apt as any).check_in_type && (
-                                                <div className="mt-1 text-[10px] font-medium text-foreground/60">
-                                                    Check-in: {(apt as any).check_in_type === "late" ? "Late" : "On Time"}
-                                                </div>
-                                            )}
+                                            <div className="flex flex-col items-start gap-1">
+                                                <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ${apt.status === "confirmed"
+                                                        ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300"
+                                                        : apt.status === "checked_in"
+                                                            ? "bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300"
+                                                            : apt.status === "pending_confirmation"
+                                                                ? "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300"
+                                                                : apt.status === "completed"
+                                                                    ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300"
+                                                                    : "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300"
+                                                    }`}>
+                                                    {(apt as any).status_label || (apt.status === "no_show" ? "No Show" : apt.status.replace('_', ' '))}
+                                                </span>
+                                                <AppointmentPaymentBadge
+                                                    appointmentType={apt.appointment_type}
+                                                    paymentStatus={apt.payment_status}
+                                                    consultationFee={apt.consultation_fee}
+                                                />
+                                                {(apt as any).check_in_type && (
+                                                    <div className="text-[10px] font-medium text-foreground/60">
+                                                        Check-in: {(apt as any).check_in_type === "late" ? "Late" : "On Time"}
+                                                    </div>
+                                                )}
+                                            </div>
                                         </td>
                                         <td className="px-4 py-3.5 text-right space-x-2">
                                             <button
@@ -455,7 +449,7 @@ export default function ReceptionistDashboard() {
                                                         <Button
                                                             size="sm"
                                                             variant="filled"
-                                                            onClick={() => handleCheckIn(apt.id)}
+                                                            onClick={() => handleCheckIn(apt)}
                                                             disabled={isSubmittingAction}
                                                             className="bg-sky-600 hover:bg-sky-700 text-white"
                                                         >
@@ -482,6 +476,9 @@ export default function ReceptionistDashboard() {
                     </div>
                 )}
             </div>
+
+            {/* Today's Consultation Collections Summary (New Registration Only) */}
+            <TodaysConsultationCollectionsCard refreshSignal={collectionsRefreshSignal} />
 
             {/* Mandatory Reason Modal for Rejection / Cancellation */}
             {modalAction && (
@@ -548,56 +545,21 @@ export default function ReceptionistDashboard() {
                 }}
             />
 
-            {/* Late Check-in Confirmation Modal */}
-            {lateCheckInModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-                    <div className="w-full max-w-md rounded-xl border border-black/10 bg-white p-6 shadow-xl dark:border-white/10 dark:bg-zinc-900 space-y-4">
-                        <h3 className="text-base font-bold text-amber-700 dark:text-amber-400">
-                            Late Check-In Confirmation
-                        </h3>
-                        <p className="text-sm text-foreground/80">
-                            {lateCheckInModal.message}
-                        </p>
-                        <div>
-                            <label className="block text-xs font-medium text-foreground/70 mb-1">
-                                Check-in Remarks (Optional)
-                            </label>
-                            <input
-                                type="text"
-                                value={lateCheckInModal.remarks}
-                                onChange={(e) =>
-                                    setLateCheckInModal((prev) =>
-                                        prev ? { ...prev, remarks: e.target.value } : null
-                                    )
-                                }
-                                placeholder="Optional arrival remarks..."
-                                className="w-full rounded-lg border border-black/15 bg-white dark:border-white/15 dark:bg-zinc-800 px-3 py-2 text-xs focus:border-purple-600 focus:outline-none"
-                            />
-                        </div>
-                        <div className="flex justify-end gap-2 pt-2">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                disabled={isSubmittingAction}
-                                onClick={() => setLateCheckInModal(null)}
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="filled"
-                                size="sm"
-                                disabled={isSubmittingAction}
-                                onClick={() => handleCheckIn(lateCheckInModal.id, true, lateCheckInModal.remarks)}
-                                className="bg-amber-600 hover:bg-amber-700 text-white"
-                            >
-                                {isSubmittingAction ? "Checking In..." : "Confirm Check In"}
-                            </Button>
-                        </div>
-                    </div>
-                </div>
-            )}
+            {/* Check-In & Consultation Fee Collection Modal */}
+            <CheckInPaymentModal
+                appointment={checkInTarget}
+                onClose={() => setCheckInTarget(null)}
+                onSuccess={(res) => {
+                    const checkedInId = checkInTarget?.id;
+                    setCheckInTarget(null);
+                    setAlertMessage(res.message || "Patient successfully checked in and moved to doctor queue.");
+                    if (checkedInId) {
+                        notifyQueueUpdate("CHECK_IN", { appointmentId: checkedInId });
+                    }
+                    fetchAppointments();
+                    setTimeout(() => setAlertMessage(null), 4000);
+                }}
+            />
         </div>
     );
 }

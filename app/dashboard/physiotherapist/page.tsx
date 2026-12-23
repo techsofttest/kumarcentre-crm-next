@@ -8,7 +8,6 @@ import {
     Users,
     Clock,
     CheckCircle2,
-    Calendar,
     ChevronRight,
     HeartPulse,
     FileText,
@@ -16,15 +15,6 @@ import {
     Loader2,
     RefreshCw,
     X,
-    AlertCircle,
-    Check,
-    CreditCard,
-    DollarSign,
-    IndianRupee,
-    Play,
-    Plus,
-    TrendingUp,
-    ShieldAlert
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AlertifyToast } from "@/components/ui/alertify-toast";
@@ -54,15 +44,6 @@ export default function PhysiotherapistDashboard() {
 
     const [searchTerm, setSearchTerm] = useState("");
     const [filterStatus, setFilterStatus] = useState("");
-
-    // Quick Payment Modal
-    const [paymentModalOpen, setPaymentModalOpen] = useState(false);
-    const [selectedReferralForPay, setSelectedReferralForPay] = useState<any | null>(null);
-    const [payAmount, setPayAmount] = useState("");
-    const [payMethod, setPayMethod] = useState("cash");
-    const [payRef, setPayRef] = useState("");
-    const [payNotes, setPayNotes] = useState("");
-    const [isSavingPay, setIsSavingPay] = useState(false);
 
     // Quick Complete Session Modal
     const [completeSessionModalOpen, setCompleteSessionModalOpen] = useState(false);
@@ -105,41 +86,6 @@ export default function PhysiotherapistDashboard() {
         }, 350);
         return () => clearTimeout(timer);
     }, [searchTerm]);
-
-    const handleRecordPayment = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!selectedReferralForPay) return;
-        const amt = parseFloat(payAmount);
-        if (isNaN(amt) || amt <= 0) {
-            setErrorMessage("Please enter a valid payment amount.");
-            return;
-        }
-
-        setIsSavingPay(true);
-        setErrorMessage(null);
-        try {
-            await api.recordPhysioPayment({
-                referral_id: selectedReferralForPay.id,
-                amount: amt,
-                payment_method: payMethod,
-                payment_reference: payRef.trim() || undefined,
-                notes: payNotes.trim() || undefined,
-                idempotency_key: crypto.randomUUID(),
-            });
-            setAlertMessage(`Payment of ₹${amt.toLocaleString()} recorded successfully for ${selectedReferralForPay.patient?.name}!`);
-            setPaymentModalOpen(false);
-            setPayAmount("");
-            setPayRef("");
-            setPayNotes("");
-            setSelectedReferralForPay(null);
-            fetchDashboard();
-            setTimeout(() => setAlertMessage(null), 4000);
-        } catch (err: any) {
-            setErrorMessage(err.message || "Failed to record payment.");
-        } finally {
-            setIsSavingPay(false);
-        }
-    };
 
     const handleCompleteSession = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -190,22 +136,6 @@ export default function PhysiotherapistDashboard() {
         }
     };
 
-    const getPaymentBadge = (status: string) => {
-        switch (status) {
-            case "Paid":
-                return <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">Paid</span>;
-            case "Partial":
-                return <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">Partial</span>;
-            case "Advance Credit":
-                return <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300">Advance Credit</span>;
-            case "Awaiting Billing":
-                return <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">Awaiting Billing</span>;
-            case "Unpaid":
-            default:
-                return <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300">Unpaid</span>;
-        }
-    };
-
     return (
         <div className="flex flex-col min-h-screen w-full bg-background p-6 md:p-8 space-y-8">
             {/* Header */}
@@ -216,7 +146,7 @@ export default function PhysiotherapistDashboard() {
                         Physiotherapy Treatment Dashboard
                     </h1>
                     <p className="text-sm text-foreground/60 mt-1">
-                        Clinical treatment management, sessions, patient rehabilitation and financial ledgers
+                        Clinical treatment management, therapy sessions and patient rehabilitation
                     </p>
                 </div>
 
@@ -231,13 +161,6 @@ export default function PhysiotherapistDashboard() {
                         <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
                         Refresh
                     </Button>
-
-                    <Link href="/dashboard/payments">
-                        <Button variant="outline" size="sm" className="gap-2">
-                            <CreditCard className="h-4 w-4 text-purple-600" />
-                            Physio Ledger
-                        </Button>
-                    </Link>
 
                     <Link href="/dashboard/physiotherapist/reports">
                         <Button variant="outline" size="sm" className="gap-2">
@@ -385,7 +308,7 @@ export default function PhysiotherapistDashboard() {
                             My Patients & Assigned Referrals
                         </h2>
                         <p className="text-xs text-foreground/60 mt-0.5">
-                            All physiotherapy referrals assigned to your care with live billing and treatment progress
+                            All physiotherapy referrals assigned to your care and live treatment progress
                         </p>
                     </div>
 
@@ -411,7 +334,6 @@ export default function PhysiotherapistDashboard() {
                         { key: "in_progress", label: "In Progress" },
                         { key: "treatment_completed", label: "Treatment Completed" },
                         { key: "closed", label: "Closed Referrals" },
-                        { key: "outstanding", label: "Outstanding Payments" },
                     ].map((f) => (
                         <button
                             key={f.key}
@@ -436,8 +358,6 @@ export default function PhysiotherapistDashboard() {
                                     <th className="px-5 py-3.5 font-bold">Referral Info</th>
                                     <th className="px-5 py-3.5 font-bold">Referring Doctor</th>
                                     <th className="px-5 py-3.5 font-bold">Treatment Status</th>
-                                    <th className="px-5 py-3.5 font-bold">Billing Model</th>
-                                    <th className="px-5 py-3.5 font-bold">Payment Status</th>
                                     <th className="px-5 py-3.5 font-bold">Sessions</th>
                                     <th className="px-5 py-3.5 font-bold">Last Session</th>
                                     <th className="px-5 py-3.5 text-right font-bold">Actions</th>
@@ -446,7 +366,7 @@ export default function PhysiotherapistDashboard() {
                             <tbody className="divide-y divide-black/5 dark:divide-white/5">
                                 {isLoading ? (
                                     <tr>
-                                        <td colSpan={9} className="py-12 text-center text-foreground/50">
+                                        <td colSpan={7} className="py-12 text-center text-foreground/50">
                                             <div className="flex items-center justify-center gap-2">
                                                 <Loader2 className="h-5 w-5 animate-spin text-purple-600" />
                                                 <span>Loading assigned patient referrals...</span>
@@ -455,7 +375,7 @@ export default function PhysiotherapistDashboard() {
                                     </tr>
                                 ) : referrals.length === 0 ? (
                                     <tr>
-                                        <td colSpan={9} className="py-12 text-center text-foreground/50">
+                                        <td colSpan={7} className="py-12 text-center text-foreground/50">
                                             No physiotherapy referrals found matching your query.
                                         </td>
                                     </tr>
@@ -499,25 +419,6 @@ export default function PhysiotherapistDashboard() {
                                                 {getStatusBadge(r.status, r.status_label)}
                                             </td>
 
-                                            <td className="whitespace-nowrap px-5 py-4 font-mono font-semibold text-foreground/80">
-                                                ₹{Number(r.total_charges ?? 0).toLocaleString()}
-                                            </td>
-
-                                            <td className="whitespace-nowrap px-5 py-4">
-                                                <div className="flex flex-col gap-0.5">
-                                                    {getPaymentBadge(r.payment_status)}
-                                                    {r.outstanding_balance > 0 ? (
-                                                        <span className="text-[10px] text-red-600 font-semibold font-mono">
-                                                            Due: ₹{r.outstanding_balance.toLocaleString()}
-                                                        </span>
-                                                    ) : r.available_advance_credit > 0 ? (
-                                                        <span className="text-[10px] text-purple-600 font-semibold font-mono">
-                                                            Credit: ₹{r.available_advance_credit.toLocaleString()}
-                                                        </span>
-                                                    ) : null}
-                                                </div>
-                                            </td>
-
                                             <td className="whitespace-nowrap px-5 py-4 font-mono font-semibold">
                                                 {r.sessions_completed ?? 0}
                                             </td>
@@ -528,20 +429,6 @@ export default function PhysiotherapistDashboard() {
 
                                             <td className="whitespace-nowrap px-5 py-4 text-right">
                                                 <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
-                                                    <Button
-                                                        variant="outline"
-                                                        size="sm"
-                                                        onClick={() => {
-                                                            setSelectedReferralForPay(r);
-                                                            setPayAmount(r.outstanding_balance > 0 ? String(Math.round(Number(r.outstanding_balance))) : "");
-                                                            setPaymentModalOpen(true);
-                                                        }}
-                                                        className="h-8 px-2.5 text-xs gap-1"
-                                                    >
-                                                        <IndianRupee className="h-3 w-3 text-purple-600" />
-                                                        Pay
-                                                    </Button>
-
                                                     <Button
                                                         variant="filled"
                                                         size="sm"
@@ -562,130 +449,7 @@ export default function PhysiotherapistDashboard() {
                 </div>
             </div>
 
-            {/* MODAL 1: RECORD PAYMENT MODAL */}
-            {paymentModalOpen && selectedReferralForPay && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
-                    <div className="w-full max-w-md rounded-2xl border border-black/10 bg-white dark:bg-zinc-900 dark:border-white/10 p-6 shadow-2xl space-y-5">
-                        <div className="flex items-center justify-between border-b border-black/10 dark:border-white/10 pb-3">
-                            <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-                                <IndianRupee className="h-5 w-5 text-purple-600" />
-                                Record Physiotherapy Payment
-                            </h3>
-                            <button
-                                onClick={() => setPaymentModalOpen(false)}
-                                className="text-foreground/50 hover:text-foreground"
-                            >
-                                <X className="h-5 w-5" />
-                            </button>
-                        </div>
-
-                        <div className="p-3 bg-zinc-50 dark:bg-zinc-800/50 rounded-xl border border-black/5 dark:border-white/5 text-xs space-y-1">
-                            <div className="flex justify-between">
-                                <span className="text-foreground/60">Patient:</span>
-                                <span className="font-bold text-foreground">{selectedReferralForPay.patient?.name}</span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-foreground/60">Referral:</span>
-                                <span className="font-mono font-semibold">{selectedReferralForPay.referral_number}</span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-foreground/60">Current Outstanding:</span>
-                                <span className="font-bold text-red-600 font-mono">₹{Math.round(Number(selectedReferralForPay.outstanding_balance ?? 0)).toLocaleString()}</span>
-                            </div>
-                        </div>
-
-                        <form onSubmit={handleRecordPayment} className="space-y-4">
-                            <div>
-                                <label className="block text-xs font-bold text-foreground mb-1">
-                                    Amount Received (₹) *
-                                </label>
-                                <input
-                                    type="number"
-                                    step="1"
-                                    min="1"
-                                    required
-                                    value={payAmount}
-                                    onChange={(e) => setPayAmount(e.target.value.replace(/\D/g, ""))}
-                                    placeholder="Enter payment amount..."
-                                    className="h-10 w-full rounded-lg border border-black/15 bg-white dark:bg-zinc-800 px-3 text-sm font-semibold text-foreground focus:border-purple-600 focus:outline-none dark:border-white/15"
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-bold text-foreground mb-1">
-                                    Payment Method *
-                                </label>
-                                <select
-                                    value={payMethod}
-                                    onChange={(e) => setPayMethod(e.target.value)}
-                                    className="h-10 w-full rounded-lg border border-black/15 bg-white dark:bg-zinc-800 px-3 text-xs font-semibold text-foreground focus:border-purple-600 focus:outline-none dark:border-white/15"
-                                >
-                                    <option value="cash">Cash</option>
-                                    <option value="upi">UPI / QR Code</option>
-                                    <option value="card">Debit / Credit Card</option>
-                                    <option value="bank_transfer">Bank Transfer / NEFT</option>
-                                    <option value="other">Other</option>
-                                </select>
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-bold text-foreground mb-1">
-                                    Transaction / Reference # (Optional)
-                                </label>
-                                <input
-                                    type="text"
-                                    value={payRef}
-                                    onChange={(e) => setPayRef(e.target.value)}
-                                    placeholder="e.g. UPI Ref / Card Last 4"
-                                    className="h-9 w-full rounded-lg border border-black/15 bg-white dark:bg-zinc-800 px-3 text-xs text-foreground focus:border-purple-600 focus:outline-none dark:border-white/15"
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-bold text-foreground mb-1">
-                                    Payment Notes (Optional)
-                                </label>
-                                <textarea
-                                    rows={2}
-                                    value={payNotes}
-                                    onChange={(e) => setPayNotes(e.target.value)}
-                                    placeholder="Remarks or desk notes..."
-                                    className="w-full rounded-lg border border-black/15 bg-white dark:bg-zinc-800 p-2 text-xs text-foreground focus:border-purple-600 focus:outline-none dark:border-white/15"
-                                />
-                            </div>
-
-                            <div className="pt-2 flex items-center justify-end gap-2">
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => setPaymentModalOpen(false)}
-                                >
-                                    Cancel
-                                </Button>
-                                <Button
-                                    type="submit"
-                                    variant="filled"
-                                    size="sm"
-                                    disabled={isSavingPay}
-                                    className="bg-purple-600 hover:bg-purple-700 text-white min-w-[120px]"
-                                >
-                                    {isSavingPay ? (
-                                        <>
-                                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                            Posting...
-                                        </>
-                                    ) : (
-                                        "Post Payment"
-                                    )}
-                                </Button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
-
-            {/* MODAL 2: COMPLETE SESSION MODAL */}
+            {/* MODAL: COMPLETE SESSION MODAL */}
             {completeSessionModalOpen && activeSessionToComplete && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
                     <div className="w-full max-w-lg rounded-2xl border border-black/10 bg-white dark:bg-zinc-900 dark:border-white/10 p-6 shadow-2xl space-y-5">

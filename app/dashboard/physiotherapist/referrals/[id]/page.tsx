@@ -35,6 +35,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { AlertifyToast } from "@/components/ui/alertify-toast";
 import { api, ApiError } from "@/lib/api";
+import { normalizeRole } from "@/lib/roles";
 import { formatIstDate } from "@/lib/date-utils";
 
 function formatDateDisplay(dateStr: string | null | undefined): string {
@@ -47,6 +48,16 @@ export default function PhysioReferralDetailPage() {
     const referralId = parseInt(params.id as string, 10);
 
     const [activeTab, setActiveTab] = useState<"overview" | "sessions" | "ledger">("overview");
+    const [isPhysio, setIsPhysio] = useState(false);
+
+    useEffect(() => {
+        const storedRole = typeof window !== "undefined" ? localStorage.getItem("userRole") : null;
+        const physioRole = normalizeRole(storedRole) === "Physiotherapist";
+        setIsPhysio(physioRole);
+        if (physioRole) {
+            setActiveTab((prev) => (prev === "ledger" ? "overview" : prev));
+        }
+    }, []);
 
     const [data, setData] = useState<any | null>(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -222,7 +233,7 @@ export default function PhysioReferralDetailPage() {
             <div className="flex h-screen w-full items-center justify-center p-12">
                 <div className="flex items-center gap-2.5 text-foreground/60 text-sm font-medium">
                     <Loader2 className="h-5 w-5 animate-spin text-purple-600" />
-                    <span>Loading referral details and financial ledgers...</span>
+                    <span>{isPhysio ? "Loading referral and clinical treatment details..." : "Loading referral details and financial ledgers..."}</span>
                 </div>
             </div>
         );
@@ -240,7 +251,7 @@ export default function PhysioReferralDetailPage() {
         );
     }
 
-    const { referral, patient, financial_summary, treatment_plan, active_session, sessions, ledger } = data;
+    const { referral, patient, financial_summary, treatment_plan, active_session, sessions, ledger = [] } = data;
     const isClosed = referral.status === "closed" || referral.status === "cancelled";
     const isCompleted = referral.status === "treatment_completed";
 
@@ -337,18 +348,20 @@ export default function PhysioReferralDetailPage() {
                             </Button>
                         )}
 
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => {
-                                setPayAmount(financial_summary.outstanding_balance > 0 ? String(Math.round(Number(financial_summary.outstanding_balance))) : "");
-                                setPaymentModalOpen(true);
-                            }}
-                            className="gap-2"
-                        >
-                            <IndianRupee className="h-4 w-4 text-purple-600" />
-                            Record Payment
-                        </Button>
+                        {!isPhysio && (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                    setPayAmount((financial_summary?.outstanding_balance ?? 0) > 0 ? String(Math.round(Number(financial_summary?.outstanding_balance ?? 0))) : "");
+                                    setPaymentModalOpen(true);
+                                }}
+                                className="gap-2"
+                            >
+                                <IndianRupee className="h-4 w-4 text-purple-600" />
+                                Record Payment
+                            </Button>
+                        )}
 
                         {!isCompleted && !isClosed && (
                             <Button
@@ -395,46 +408,45 @@ export default function PhysioReferralDetailPage() {
                 <div className="flex items-center space-x-8 border-b border-black/10 dark:border-white/10 overflow-x-auto text-sm font-bold">
                     <button
                         onClick={() => setActiveTab("overview")}
-                        className={`pb-3 transition-colors border-b-2 cursor-pointer ${
-                            activeTab === "overview"
+                        className={`pb-3 transition-colors border-b-2 cursor-pointer ${activeTab === "overview"
                                 ? "border-purple-600 text-purple-600 dark:text-purple-400"
                                 : "border-transparent text-foreground/60 hover:text-foreground"
-                        }`}
+                            }`}
                     >
                         Overview
                     </button>
                     <button
                         onClick={() => setActiveTab("sessions")}
-                        className={`pb-3 transition-colors border-b-2 cursor-pointer flex items-center gap-2 ${
-                            activeTab === "sessions"
+                        className={`pb-3 transition-colors border-b-2 cursor-pointer flex items-center gap-2 ${activeTab === "sessions"
                                 ? "border-purple-600 text-purple-600 dark:text-purple-400"
                                 : "border-transparent text-foreground/60 hover:text-foreground"
-                        }`}
+                            }`}
                     >
                         <span>Treatment Sessions</span>
                         <span className="rounded-full bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300 text-[10px] px-2 py-0.5">
                             {sessions.length}
                         </span>
                     </button>
-                    <button
-                        onClick={() => setActiveTab("ledger")}
-                        className={`pb-3 transition-colors border-b-2 cursor-pointer flex items-center gap-2 ${
-                            activeTab === "ledger"
-                                ? "border-purple-600 text-purple-600 dark:text-purple-400"
-                                : "border-transparent text-foreground/60 hover:text-foreground"
-                        }`}
-                    >
-                        <span>Financial Ledger</span>
-                        <span className="rounded-full bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300 text-[10px] px-2 py-0.5 font-mono">
-                            {ledger.length}
-                        </span>
-                    </button>
+                    {!isPhysio && (
+                        <button
+                            onClick={() => setActiveTab("ledger")}
+                            className={`pb-3 transition-colors border-b-2 cursor-pointer flex items-center gap-2 ${activeTab === "ledger"
+                                    ? "border-purple-600 text-purple-600 dark:text-purple-400"
+                                    : "border-transparent text-foreground/60 hover:text-foreground"
+                                }`}
+                        >
+                            <span>Financial Ledger</span>
+                            <span className="rounded-full bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300 text-[10px] px-2 py-0.5 font-mono">
+                                {ledger.length}
+                            </span>
+                        </button>
+                    )}
                 </div>
 
                 {/* TAB 1: OVERVIEW */}
                 {activeTab === "overview" && (
                     <div className="space-y-6 animate-in fade-in">
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div className={`grid grid-cols-1 md:grid-cols-2 ${isPhysio ? "" : "lg:grid-cols-4"} gap-4`}>
                             <div className="rounded-xl border border-black/10 dark:border-white/10 bg-zinc-50/50 dark:bg-zinc-800/30 p-4 space-y-1">
                                 <span className="text-[11px] font-bold uppercase tracking-wider text-foreground/50">Treatment Status</span>
                                 <div className="text-base font-bold text-foreground capitalize mt-1">
@@ -454,29 +466,33 @@ export default function PhysioReferralDetailPage() {
                                 <span className="text-xs text-foreground/60 block">Total conducted: {sessions.length}</span>
                             </div>
 
-                            <div className="rounded-xl border border-black/10 dark:border-white/10 bg-zinc-50/50 dark:bg-zinc-800/30 p-4 space-y-1">
-                                <span className="text-[11px] font-bold uppercase tracking-wider text-foreground/50">Amount Paid</span>
-                                <div className="text-base font-bold font-mono text-emerald-600 mt-1">
-                                    ₹{(financial_summary.total_payments ?? 0).toLocaleString()}
-                                </div>
-                                <span className="text-xs text-foreground/60 block">
-                                    Total Cost: ₹{(financial_summary.total_charges ?? 0).toLocaleString()}
-                                </span>
-                            </div>
+                            {!isPhysio && financial_summary && (
+                                <>
+                                    <div className="rounded-xl border border-black/10 dark:border-white/10 bg-zinc-50/50 dark:bg-zinc-800/30 p-4 space-y-1">
+                                        <span className="text-[11px] font-bold uppercase tracking-wider text-foreground/50">Amount Paid</span>
+                                        <div className="text-base font-bold font-mono text-emerald-600 mt-1">
+                                            ₹{(financial_summary.total_payments ?? 0).toLocaleString()}
+                                        </div>
+                                        <span className="text-xs text-foreground/60 block">
+                                            Total Cost: ₹{(financial_summary.total_charges ?? 0).toLocaleString()}
+                                        </span>
+                                    </div>
 
-                            <div className="rounded-xl border border-black/10 dark:border-white/10 bg-zinc-50/50 dark:bg-zinc-800/30 p-4 space-y-1">
-                                <span className="text-[11px] font-bold uppercase tracking-wider text-foreground/50">Balance Amount</span>
-                                <div className="text-base font-bold font-mono mt-1">
-                                    {financial_summary.outstanding_balance > 0 ? (
-                                        <span className="text-red-600">Due: ₹{financial_summary.outstanding_balance?.toLocaleString()}</span>
-                                    ) : financial_summary.available_advance_credit > 0 ? (
-                                        <span className="text-purple-600">Credit: ₹{financial_summary.available_advance_credit?.toLocaleString()}</span>
-                                    ) : (
-                                        <span className="text-emerald-600">₹0 (Settled)</span>
-                                    )}
-                                </div>
-                                <span className="text-xs text-foreground/60 block">Status: {financial_summary.payment_status}</span>
-                            </div>
+                                    <div className="rounded-xl border border-black/10 dark:border-white/10 bg-zinc-50/50 dark:bg-zinc-800/30 p-4 space-y-1">
+                                        <span className="text-[11px] font-bold uppercase tracking-wider text-foreground/50">Balance Amount</span>
+                                        <div className="text-base font-bold font-mono mt-1">
+                                            {financial_summary.outstanding_balance > 0 ? (
+                                                <span className="text-red-600">Due: ₹{financial_summary.outstanding_balance?.toLocaleString()}</span>
+                                            ) : financial_summary.available_advance_credit > 0 ? (
+                                                <span className="text-purple-600">Credit: ₹{financial_summary.available_advance_credit?.toLocaleString()}</span>
+                                            ) : (
+                                                <span className="text-emerald-600">₹0 (Settled)</span>
+                                            )}
+                                        </div>
+                                        <span className="text-xs text-foreground/60 block">Status: {financial_summary.payment_status}</span>
+                                    </div>
+                                </>
+                            )}
                         </div>
 
                         {/* Clinical Remarks & Treatment Instructions */}
@@ -566,7 +582,7 @@ export default function PhysioReferralDetailPage() {
                                                     </span>
                                                 )}
 
-                                               
+
                                             </div>
                                         </div>
 
@@ -594,7 +610,7 @@ export default function PhysioReferralDetailPage() {
                 )}
 
                 {/* TAB 3: LEDGER */}
-                {activeTab === "ledger" && (
+                {!isPhysio && activeTab === "ledger" && financial_summary && (
                     <div className="space-y-6 animate-in fade-in">
                         {/* Financial Ledger Summary Cards */}
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -675,11 +691,10 @@ export default function PhysioReferralDetailPage() {
                                                         {formatDateDisplay(entry.transaction_date)}
                                                     </td>
                                                     <td className="px-4 py-3">
-                                                        <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
-                                                            entry.is_charge
+                                                        <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${entry.is_charge
                                                                 ? "bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300"
                                                                 : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
-                                                        }`}>
+                                                            }`}>
                                                             {entry.transaction_type_label}
                                                         </span>
                                                         {entry.is_reversed && (
@@ -692,11 +707,10 @@ export default function PhysioReferralDetailPage() {
                                                     <td className="px-4 py-3 font-medium uppercase text-foreground/70">
                                                         {entry.payment_method || "—"}
                                                     </td>
-                                                    <td className={`px-4 py-3 text-right font-mono font-bold ${
-                                                        entry.transaction_type === "payment_received" || entry.transaction_type === "advance_credit"
+                                                    <td className={`px-4 py-3 text-right font-mono font-bold ${entry.transaction_type === "payment_received" || entry.transaction_type === "advance_credit"
                                                             ? "text-emerald-600"
                                                             : "text-red-600"
-                                                    }`}>
+                                                        }`}>
                                                         {entry.transaction_type === "payment_received" || entry.transaction_type === "advance_credit"
                                                             ? `+₹${entry.amount?.toLocaleString()}`
                                                             : `-₹${entry.amount?.toLocaleString()}`}
@@ -717,7 +731,7 @@ export default function PhysioReferralDetailPage() {
             </div>
 
             {/* MODAL: RECORD PAYMENT */}
-            {paymentModalOpen && (
+            {!isPhysio && paymentModalOpen && financial_summary && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
                     <div className="w-full max-w-md rounded-2xl border border-black/10 bg-white dark:bg-zinc-900 dark:border-white/10 p-6 shadow-2xl space-y-5">
                         <div className="flex items-center justify-between border-b border-black/10 dark:border-white/10 pb-3">

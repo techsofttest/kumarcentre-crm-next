@@ -24,6 +24,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { AlertifyToast } from "@/components/ui/alertify-toast";
 import { api, ApiError } from "@/lib/api";
+import { normalizeRole } from "@/lib/roles";
 import { formatIstDate } from "@/lib/date-utils";
 
 function formatDateDisplay(dateStr: string | null | undefined): string {
@@ -58,15 +59,21 @@ export default function FinancialLedger() {
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
     const [isAdminOrReceptionist, setIsAdminOrReceptionist] = useState(false);
+    const [isPhysioBlocked, setIsPhysioBlocked] = useState(false);
 
     useEffect(() => {
         const storedRole = localStorage.getItem("userRole");
+        if (normalizeRole(storedRole) === "Physiotherapist") {
+            setIsPhysioBlocked(true);
+            router.replace("/dashboard/physiotherapist");
+            return;
+        }
         if (storedRole) {
             setUserRole(storedRole);
             const r = storedRole.toLowerCase();
             setIsAdminOrReceptionist(r.includes("admin") || r.includes("receptionist"));
         }
-    }, []);
+    }, [router]);
 
     const [exportModalOpen, setExportModalOpen] = useState(false);
     const [exportFromDate, setExportFromDate] = useState("");
@@ -124,8 +131,16 @@ export default function FinancialLedger() {
     };
 
     useEffect(() => {
+        const storedRole = typeof window !== "undefined" ? localStorage.getItem("userRole") : null;
+        if (normalizeRole(storedRole) === "Physiotherapist") {
+            return;
+        }
         fetchLedger();
     }, [page]);
+
+    if (isPhysioBlocked) {
+        return null;
+    }
 
     const handleReverseTransaction = async (e: React.FormEvent) => {
         e.preventDefault();
